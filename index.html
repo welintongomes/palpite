@@ -49,7 +49,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const RESP=[['Sim','Não'],['Vale a pena','Não vale'],['Vai ganhar','Vai perder'],['Positivo','Negativo']],FORCA=['Fraco','Médio','Forte','Muito forte','Decisivo'],CERT=[[.4,'Boato'],[.7,'Provável'],[1,'Certeza']];
 const pares=()=>{const v=new Set(),out=[];for(const x of [...list.map(p=>p.r),...RESP]){const k=x[0].trim().toLowerCase()+'|'+x[1].trim().toLowerCase();if(!v.has(k)){v.add(k);out.push(x)}}return out};
 const campoResp=()=>{const ps=pares(),o0=[...new Set(ps.map(x=>x[0]))],o1=[...new Set(ps.map(x=>x[1]))];return`<div class="row"><input id="r0" list="lr0" placeholder="Se sim (ex: É o relê)" aria-label="Se acontecer"><input id="r1" list="lr1" placeholder="Se não (ex: Não é)" aria-label="Se não acontecer"></div><datalist id="lr0">${o0.map(t=>`<option value="${esc(t)}">`).join('')}</datalist><datalist id="lr1">${o1.map(t=>`<option value="${esc(t)}">`).join('')}</datalist><select id="resp" aria-label="Reutilizar par salvo"><option value="">Reutilizar par salvo…</option>${ps.map((x,i)=>`<option value="${i}">${esc(x.join(' ou '))}</option>`).join('')}</select>`};
-let db,list=[],cur=null,edit=null,editNome=false,busca='',dl=null,K=1;
+let db,list=[],cur=null,edit=null,editNome=false,busca='',buscaF='',dl=null,K=1;
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const store=m=>db.transaction('p',m).objectStore('p');
 const novoId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -71,12 +71,12 @@ const atual=p=>p.snap??prob(p,K);
 const barra=(p,q,g)=>`<div class="bar"><i style="width:${q*100}%;background:var(--a)"></i><i style="flex:1;background:var(--b)"></i></div><div class="leg">${[q,1-q].map((x,i)=>`<div><b class="n" style="color:var(--${i?'b':'a'});font-size:${g?'2.3rem':'1.3rem'}">${pct(x)}</b><small>${esc(p.r[i])}</small></div>`).join('')}</div>`;
 const chips=(n,itens,sel)=>`<div class="row chips" role="radiogroup">${itens.map(([v,t])=>`<label><input type="radio" name="${n}" value="${v}" ${v==sel?'checked':''}><span>${t}</span></label>`).join('')}</div>`;
 const ICO_DUP='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-async function duplicar(o){cur=conv({...o,id:novoId(),nome:o.nome+' (cópia)',h:[0,0],vars:o.vars.map(v=>({...v,d:0})),res:null,snap:null,k:null});edit=null;editNome=false;await save(cur);tela();scrollTo(0,0)}
+async function duplicar(o){cur=conv({...o,id:novoId(),nome:o.nome+' (cópia)',h:[0,0],vars:o.vars.map(v=>({...v,d:0})),res:null,snap:null,k:null});edit=null;editNome=false;buscaF='';await save(cur);tela();scrollTo(0,0)}
 function renderLista(){const box=$('#lista');if(!box)return;
  const ts=norm(busca).split(/\s+/).filter(Boolean);
  const fil=ts.length?list.filter(p=>{const n=norm(p.nome);return ts.every(t=>n.includes(t))}):list;
  box.innerHTML=(ts.length?`<small>${fil.length} de ${list.length} encontrado(s)</small>`:'')+(fil.length?fil.map(p=>`<div class="box" data-id="${esc(p.id)}" role="button" tabindex="0"><div class="ctop"><b>${esc(p.nome)}</b><button class="ico" data-dup="${esc(p.id)}" title="Duplicar neutro" aria-label="Duplicar ${esc(p.nome)}">${ICO_DUP}</button></div>${p.res!=null?`<small>Aconteceu: ${esc(p.r[p.res])}</small>`:''}${barra(p,atual(p))}</div>`).join(''):(ts.length?'<div class="box"><small>Nenhum palpite encontrado com essas palavras.</small></div>':''))}
-function home(){cur=edit=null;editNome=false;calibrar();
+function home(){cur=edit=null;editNome=false;buscaF='';calibrar();
  const r=list.filter(p=>p.res!=null&&p.snap!=null),hit=r.filter(p=>(p.snap>=.5)===(p.res===0)).length,br=r.reduce((s,p)=>s+(p.snap-(p.res?0:1))**2,0)/r.length;
  app.innerHTML=`<h1>Palpiteiro</h1><small>${r.length?`Acertou ${hit} de ${r.length}. Erro de Brier ${br.toFixed(2)} (0 é perfeito, 0,25 é cara ou coroa).`:'Marque os resultados para medir seus acertos.'}</small>
  <div class="box"><input id="nome" placeholder="O que você quer descobrir?" aria-label="Sua pergunta">${campoResp()}<button class="p" id="criar">Criar palpite</button></div>
@@ -85,7 +85,12 @@ function home(){cur=edit=null;editNome=false;calibrar();
  <details class="box"><summary><b>Backup dos dados</b></summary><div class="row"><button id="exp">Exportar backup</button><button id="csv">Planilha</button></div><button id="copiar">Copiar como texto</button>
  <textarea id="txt" rows="3" placeholder="Cole um backup aqui" aria-label="Texto do backup"></textarea><button id="imp">Importar texto</button><input type="file" id="arq" accept=".json" aria-label="Importar arquivo"></details>`;
  renderLista()}
- function tela(){const p=cur,q=atual(p),ab=p.res==null,v=p.vars[edit]||{t:'',g:'',f:1,c:.7},w=pesos(p),k=p.snap==null?K:(p.k??1),b=base(p);
+ function renderFatores(){const box=$('#listaF');if(!box||!cur)return;
+ const p=cur,ab=p.res==null,k=p.snap==null?K:(p.k??1),din=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:2});
+ const ts=norm(buscaF).split(/\s+/).filter(Boolean);
+ const itens=p.vars.map((v,i)=>({v,i})).filter(({v})=>{if(!ts.length)return true;const t=norm(v.t);return ts.every(x=>t.includes(x))});
+ box.innerHTML=(ts.length?`<small>${itens.length} de ${p.vars.length} fator(es) encontrado(s)</small>`:'')+(itens.length?itens.map(({v,i})=>{const e=v.d?(prob(p,k)-prob(p,k,i))*100:0;return`<div class="box"><b style="color:var(--${v.d>0?'a':v.d<0?'b':'mute'})">${v.d>0?'A favor':v.d<0?'Contra':'Neutro (não entra na conta)'}${v.d?`: ${e>0?'+':''}${din(e)} pontos`:''}</b><div>${esc(v.t)}</div><small>${FORCA[v.f]}, ${v.c*100}% de certeza${v.g?', assunto: '+esc(v.g):''}</small>${ab?`<div class="t3"><button data-dir="1" data-idx="${i}" class="${v.d===1?'oa':''}">+ A favor</button><button data-dir="0" data-idx="${i}" class="${v.d===0?'on':''}">Neutro</button><button data-dir="-1" data-idx="${i}" class="${v.d===-1?'oc':''}">− Contra</button></div><div class="row"><button data-ed="${i}">Editar</button><button data-rm="${i}">Excluir</button></div>`:''}</div>`}).join(''):(ts.length?'<div class="box"><small>Nenhum fator encontrado com essas palavras.</small></div>':''))}
+function tela(){const p=cur,q=atual(p),ab=p.res==null,v=p.vars[edit]||{t:'',g:'',f:1,c:.7},w=pesos(p),k=p.snap==null?K:(p.k??1),b=base(p);
  const ver=!p.vars.length&&!p.h[1]?'Adicione fatores para calcular.':!p.vars.some(v=>v.d)&&!p.h[1]?'Tudo neutro (50/50). Marque os fatores.':q>=.75?`${p.r[0]}, com boa vantagem.`:q>=.6?`Tende a: ${p.r[0]}.`:q>.4?'Incerto, quase cara ou coroa.':q>.25?`Tende a: ${p.r[1]}.`:`${p.r[1]}, com boa vantagem.`;
  const faixa=[prob(p,k*.5),prob(p,k*1.5)].sort((a,b)=>a-b),ve=q*p.ganho-(1-q)*p.perda,din=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:2});
  app.innerHTML=`<button id="voltar">Voltar</button>${editNome?`<input id="enome" value="${esc(p.nome)}" aria-label="Novo título"><div class="row"><button class="p" id="snome">Salvar</button><button id="cnome">Cancelar</button></div>`:`<div class="topo"><h2>${esc(p.nome)}</h2><button id="abrenome" class="ico" aria-label="Editar título"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>`}
@@ -94,13 +99,15 @@ function home(){cur=edit=null;editNome=false;calibrar();
  <small>Força</small>${chips('f',FORCA.map((t,i)=>[i,t]),v.f)}<small>Certeza da informação</small>${chips('c',CERT,v.c)}
  <input id="g" placeholder="Assunto (opcional, para fatores parecidos)" value="${esc(v.g)}" aria-label="Assunto">
  <div class="row"><button data-add="1" style="background:var(--a);color:var(--bg)">+ A favor</button><button data-add="-1" style="background:var(--b);color:var(--bg)">− Contra</button></div></div>`:''}
- ${p.vars.map((v,i)=>{const e=v.d?(prob(p,k)-prob(p,k,i))*100:0;return`<div class="box"><b style="color:var(--${v.d>0?'a':v.d<0?'b':'mute'})">${v.d>0?'A favor':v.d<0?'Contra':'Neutro (não entra na conta)'}${v.d?`: ${e>0?'+':''}${din(e)} pontos`:''}</b><div>${esc(v.t)}</div><small>${FORCA[v.f]}, ${v.c*100}% de certeza${v.g?', assunto: '+esc(v.g):''}</small>${ab?`<div class="t3"><button data-dir="1" data-idx="${i}" class="${v.d===1?'oa':''}">+ A favor</button><button data-dir="0" data-idx="${i}" class="${v.d===0?'on':''}">Neutro</button><button data-dir="-1" data-idx="${i}" class="${v.d===-1?'oc':''}">− Contra</button></div><div class="row"><button data-ed="${i}">Editar</button><button data-rm="${i}">Excluir</button></div>`:''}</div>`}).join('')}
+ ${p.vars.length?`<input id="buscaF" type="search" inputmode="search" value="${esc(buscaF)}" placeholder="Buscar nos fatores…" aria-label="Buscar nos fatores">`:''}
+ <div id="listaF"></div>
  <details class="box"><summary><b>Ver a conta</b></summary><p>Chance inicial: ${pct(b)}, ou ${din(b/(1-b))} para 1.</p>${p.vars.map((v,i)=>v.d?`<div>× ${din(Math.exp(k*w[i]))} (${esc(v.t)})</div>`:'').join('')}<p>Resultado: ${q>.999?'&gt;999':q<.001?'&lt;0,001':din(q/(1-q))} para 1. Probabilidade = chances ÷ (1 + chances) = <b>${pct(q)}</b></p>${Math.abs(k-1)>.005?`<small>Ajuste pelo seu histórico: ${k.toFixed(2)}</small>`:''}</details>
  ${ab?`<details class="box"><summary><b>Já aconteceu antes? (opcional)</b></summary><small>Em casos parecidos, quantas vezes deu “${esc(p.r[0])}”?</small><div class="row"><input id="h0" type="number" inputmode="numeric" min="0" value="${p.h[0]||''}" placeholder="Vezes" aria-label="Vezes que deu certo"><input id="h1" type="number" inputmode="numeric" min="0" value="${p.h[1]||''}" placeholder="De um total de" aria-label="Total de casos"></div><button id="sh">Salvar histórico</button></details>`:''}
  <details class="box" ${p.ganho||p.perda?'open':''}><summary><b>Vale o risco? (opcional)</b></summary><div class="row"><input id="ga" type="number" inputmode="decimal" min="0" value="${p.ganho||''}" placeholder="Ganho se sim" aria-label="Quanto ganha"><input id="pe" type="number" inputmode="decimal" min="0" value="${p.perda||''}" placeholder="Perda se não" aria-label="Quanto perde"></div><button id="sv">Calcular</button>
  ${p.ganho&&p.perda?`<p><b>${ve>0?'Compensa em média':'Não compensa'}</b>: valor esperado de ${din(ve)} por tentativa. Precisa de mais de ${pct(p.perda/(p.ganho+p.perda))} de chance para valer.</p>`:''}</details>
  ${ab?`<h3>O que aconteceu de fato?</h3><div class="row">${p.r.map((t,i)=>`<button data-res="${i}">${esc(t)}</button>`).join('')}</div>`:'<button id="reabrir">Reabrir palpite</button>'}
- <button id="dup">Duplicar como modelo</button><button id="del">Excluir palpite</button>`}
+ <button id="dup">Duplicar como modelo</button><button id="del">Excluir palpite</button>`;
+ renderFatores()}
 async function baixar(filename,data){try{if(dl)await dl.save({filename,data});else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click()}}catch(e){alerta('Arquivo não salvo. Use “Copiar como texto”.')}}
 const backup=()=>JSON.stringify({app:'palpiteiro',dados:list}),hoje=()=>new Date().toLocaleDateString('sv');
 async function importar(s){try{const ok=JSON.parse(s).dados.map(conv);for(const p of ok){list=list.filter(x=>x.id!==p.id);await save(p)}home();alerta(ok.length+' palpites importados.')}catch(e){alerta('Esse texto não é um backup válido.')}}
@@ -108,14 +115,15 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button,[data-id
  
 if(d.dup){const o=list.find(x=>x.id===d.dup);if(o)await duplicar(o)}
  else if(d.dir!=null){p.vars[+d.idx].d=+d.dir;await save(p);volta()}
- else if(d.id){cur=list.find(x=>x.id===d.id);tela();scrollTo(0,0)}
+ else if(d.id){cur=list.find(x=>x.id===d.id);buscaF='';tela();scrollTo(0,0)}
  else if(id==='criar'){const nome=$('#nome').value.trim();if(!nome)return alerta('Escreva sua pergunta.');const r0=$('#r0').value.trim()||'Sim',r1=$('#r1').value.trim()||'Não';cur=conv({v:2,id:novoId(),nome,r:[r0,r1],h:[0,0],vars:[]});await save(cur);tela();scrollTo(0,0)}
  else if(id==='voltar')home();
  else if(id==='abrenome'){editNome=true;volta();const el=$('#enome');if(el){el.focus();const f=el.value.length;el.setSelectionRange(f,f)}}
  else if(id==='cnome'){editNome=false;volta()}
  else if(id==='snome'){const n=$('#enome').value.trim();if(!n)return alerta('O título não pode ficar vazio.');editNome=false;if(n===p.nome)return volta();p.nome=n;await save(p);volta();alerta('Título atualizado.')}
  else if(d.add){const t=$('#t').value.trim();if(!t)return alerta('Escreva o fator.');const v={t,d:+d.add,f:+$('[name=f]:checked').value,c:+($('[name=c]:checked')||{}).value||.7,g:$('#g').value.trim()};
-  if(edit!=null)p.vars[edit]=v;else p.vars.push(v);edit=null;await save(p);tela();scrollTo(0,0)}
+  
+ if(edit!=null)p.vars[edit]=v;else{p.vars.push(v);buscaF=''}edit=null;await save(p);tela();scrollTo(0,0)}
  else if(d.ed){edit=+d.ed;tela();scrollTo(0,0)}
  else if(d.rm||id==='del'){if(!d.ok){d.ok=1;b.textContent='Toque de novo para excluir';return}
   if(d.rm){p.vars.splice(+d.rm,1);edit=null;await save(p);volta()}else{list=list.filter(x=>x!==p);try{await req(store('readwrite').delete(p.id))}catch(e){}home()}}
@@ -128,8 +136,8 @@ if(d.dup){const o=list.find(x=>x.id===d.dup);if(o)await duplicar(o)}
  else if(id==='csv'){const c=s=>'"'+String(s).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';baixar(`palpites-${hoje()}.csv`,'\ufeff'+['Pergunta;Resposta;Chance;Aconteceu',...list.map(p=>[c(p.nome),c(p.r[0]),pct(atual(p)),c(p.res!=null?p.r[p.res]:'')].join(';'))].join('\n'))}
  else if(id==='copiar'){$('#txt').value=backup();try{await navigator.clipboard.writeText(backup());alerta('Backup copiado.')}catch(e){$('#txt').select();alerta('Copie o texto selecionado.')}}
  else if(id==='imp')importar($('#txt').value)});
-app.addEventListener('input',e=>{if(e.target.id==='busca'){busca=e.target.value;renderLista()}});
-app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.id)e.target.click();else if(e.target.id==='busca'&&e.key==='Enter')e.target.blur();else if(e.target.id==='enome'){if(e.key==='Enter')$('#snome').click();else if(e.key==='Escape')$('#cnome').click()}});
+app.addEventListener('input',e=>{if(e.target.id==='busca'){busca=e.target.value;renderLista()}else if(e.target.id==='buscaF'){buscaF=e.target.value;renderFatores()}});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.id)e.target.click();else if((e.target.id==='busca'||e.target.id==='buscaF')&&e.key==='Enter')e.target.blur();else if(e.target.id==='enome'){if(e.key==='Enter')$('#snome').click();else if(e.key==='Escape')$('#cnome').click()}});
  app.addEventListener('change',async e=>{if(e.target.id==='arq'&&e.target.files[0])importar(await e.target.files[0].text());else if(e.target.id==='resp'&&e.target.value!==''){const par=pares()[+e.target.value];if(par){$('#r0').value=par[0];$('#r1').value=par[1]}}});
 (async()=>{try{const r=indexedDB.open('palpiteiro',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});db=await Promise.race([req(r),new Promise((ok,no)=>setTimeout(no,4000))]);
  for(const o of await req(store('readonly').getAll()))try{list.push(conv(o))}catch(e){}list.sort((a,b)=>parseInt(b.id)-parseInt(a.id))}catch(e){db=null}
